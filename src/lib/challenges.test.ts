@@ -1,8 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { formatClock } from "../components/cp-arena/mockData";
 import {
   parseTimeLimitMs,
   parseMemoryLimitBytes,
+  todayStr,
   isReleased,
+  challengeStatus,
   toPublicContent,
   type Challenge,
 } from "./challenges";
@@ -39,10 +42,42 @@ describe("parseMemoryLimitBytes", () => {
   });
 });
 
-describe("isReleased", () => {
-  it("releases past-dated problems and hides future-dated ones", () => {
-    expect(isReleased({ date: "2000-01-01" })).toBe(true);
-    expect(isReleased({ date: "2999-12-31" })).toBe(false);
+describe("daily challenge release in India", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("switches to the new year at midnight IST", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2025-12-31T18:29:59.999Z"));
+    expect(todayStr()).toBe("2025-12-31");
+    vi.setSystemTime(new Date("2025-12-31T18:30:00.000Z"));
+    expect(todayStr()).toBe("2026-01-01");
+  });
+
+  it.each([
+    { date: null, status: "pool", released: false },
+    { date: "2025-12-31", status: "past", released: true },
+    { date: "2026-01-01", status: "live", released: true },
+    { date: "2026-01-02", status: "scheduled", released: false },
+  ])("classifies $date as $status", ({ date, status, released }) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2025-12-31T18:30:00Z"));
+    expect(challengeStatus({ date })).toBe(status);
+    expect(isReleased({ date })).toBe(released);
+  });
+});
+
+describe("formatClock", () => {
+  it.each([
+    [-1, "00:00"],
+    [0, "00:00"],
+    [59.9, "00:59"],
+    [60, "01:00"],
+    [65, "01:05"],
+    [6001, "100:01"],
+  ] as const)("formats %s seconds as %s", (seconds, expected) => {
+    expect(formatClock(seconds)).toBe(expected);
   });
 });
 
